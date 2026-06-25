@@ -5,7 +5,7 @@
 #SBATCH --nodelist=leon08 #YOUR NODE OF PREFERENCE
 
 # Set Hugging Face token
-export HUGGINGFACE_TOKEN=
+#export HUGGINGFACE_TOKEN=
 
 module load shared apptainer 
 

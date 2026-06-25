@@ -17,7 +17,7 @@ ORDERS = {
     4: ["mnli","cb","wic","copa","qqp","boolq","rte","imdb","yelp","amazon","sst2","dbpedia_14","ag_news","super_glue.multirc","yahoo_answers_topics"],
     5: ["super_glue.multirc","boolq","wic","mnli","cb","copa","qqp","rte","imdb","sst2","dbpedia_14","ag_news","yelp","amazon","yahoo_answers_topics"],
     6: ["yelp","amazon","mnli","cb","copa","qqp","rte","imdb","sst2","dbpedia_14","ag_news","yahoo_answers_topics","super_glue.multirc","boolq","wic"],
-    7: ["yelp","amazon","mnli","cb"]
+    7: ["yelp","amazon","mnli","cb", "copa"]
 }
 
 # Map short names to HF datasets/configs
