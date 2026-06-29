@@ -90,7 +90,7 @@ class GeReDataset(datasets.GeneratorBasedBuilder):
                 }),
         ]
 
-    def load_SlimRedpajama_dataset(self, data_file, num_samples=1000):
+    def load_text_replay_dataset(self, data_file, dataset_name, num_samples=1000):
         instances = load_jsonl(data_file)
         if num_samples is not None:
             instances = instances[:num_samples]
@@ -100,7 +100,7 @@ class GeReDataset(datasets.GeneratorBasedBuilder):
                 'GeRe':
                     {
                         'task': 'GeRe',
-                        'dataset': 'SlimRedpajama',
+                        'dataset': dataset_name,
                         'id': str(idx),
                         'text': instance['text'],
                     }
@@ -110,13 +110,14 @@ class GeReDataset(datasets.GeneratorBasedBuilder):
     def _generate_examples(self, data_file, num_gere_samples=None, gere_dataset_name=None):
         logger.info(f"num_gere_samples: {num_gere_samples}")
 
-        if gere_dataset_name is None or gere_dataset_name=='SlimRedpajama':
-            for sample in self.load_SlimRedpajama_dataset(
-                    data_file,
-                    num_samples=num_gere_samples
-            ):
-                GeRe = sample['GeRe']
-                yield f"{GeRe['task']}#{GeRe['dataset']}#{GeRe['id']}", sample
+        dataset_name = gere_dataset_name or 'SlimRedpajama'
+        for sample in self.load_text_replay_dataset(
+                data_file,
+                dataset_name=dataset_name,
+                num_samples=num_gere_samples
+        ):
+            GeRe = sample['GeRe']
+            yield f"{GeRe['task']}#{GeRe['dataset']}#{GeRe['id']}", sample
 
 
 if __name__ == "__main__":

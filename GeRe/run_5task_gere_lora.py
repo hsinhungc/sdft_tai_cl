@@ -8,7 +8,7 @@ from torch.utils.data import DataLoader, ConcatDataset
 from transformers import AutoTokenizer, AutoModelForCausalLM, Seq2SeqTrainingArguments
 
 from peft import LoraConfig, get_peft_model, TaskType
-from gere import GeReTrainer  # from Qznan/GeRe
+from gere import GeReTrainer, GeReTrustTrainer  # from Qznan/GeRe
 from transformers import Trainer, TrainingArguments
 
 # -------------------------
@@ -435,7 +435,7 @@ def main():
     ap.add_argument("--save_generations_dir", type=str, default="", help="If set, dump JSONL of (prompt, gold, pred, correct) per eval.")
     ap.add_argument("--save_generations_max", type=int, default=200, help="Max rows to save per (step, task). 0=all.")
     ap.add_argument("--gen_max_new_tokens", type=int, default=8, help="Max new tokens for generation when saving outputs.")
-    ap.add_argument("--ft", default="gere", choices=["sft", "gere"])
+    ap.add_argument("--ft", default="gere", choices=["sft", "gere", "gere_trust"])
     args = ap.parse_args()
 
     set_seed(args.seed)
@@ -517,6 +517,18 @@ def main():
 
         if args.ft == "gere":
             trainer = GeReTrainer(
+                model=model,
+                args=training_args,
+                train_dataset=ds_train,
+                data_collator=data_collator,
+                tokenizer=tokenizer,
+                gere_hidden_state_saving_dir=str(gere_hidden_root / t),
+                reuse_gere_hidden_state=True,
+                num_interpolate_per_batch=args.num_interpolate_per_batch,
+                w_strategy=args.w_strategy,
+            )
+        elif args.ft == "gere_trust":
+            trainer = GeReTrustTrainer(
                 model=model,
                 args=training_args,
                 train_dataset=ds_train,

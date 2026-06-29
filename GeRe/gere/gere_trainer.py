@@ -124,7 +124,7 @@ class GeReDataCollator:
     model: Optional[Any] = None
     ori_data_collator: Callable = None
     gere_hidden_state_saving_dir: Optional[str] = None  # dir saving gere hidden state
-    do_load_gere_hidden_states: bool = True,  # whether to load gere hidden state in iteration
+    do_load_gere_hidden_states: bool = True  # whether to load gere hidden state in iteration
     pad_direction: str = 'right'
     label_pad_token_id: int = -100
     return_tensors: str = "pt"
@@ -351,18 +351,25 @@ class GeRePresaveCallback(TrainerCallback):
 
 class GeReTrainer(Seq2SeqTrainer):
     def __init__(self, *args, gere_hidden_state_saving_dir='./gere_saving', reuse_gere_hidden_state=True,
-                 num_interpolate_per_batch=None, w_strategy='100', **kwargs):
+                 num_interpolate_per_batch=None, w_strategy='100',
+                 replay_data_file=None, replay_dataset_name='SlimRedpajama',
+                 replay_num_samples=1000, **kwargs):
         CURRENT_DIR = os.path.dirname(__file__)
         self.num_interpolate_per_batch = num_interpolate_per_batch
         self.gere_hidden_state_saving_dir = gere_hidden_state_saving_dir
         self.w_strategy = w_strategy
         self.reuse_gere_hidden_state = reuse_gere_hidden_state
         self.args = kwargs['args']
+        if replay_data_file is None:
+            replay_data_file = os.path.join(CURRENT_DIR, "slimpajama/slimpajama_6B_chunk0_head1k.jsonl")
+        self.replay_data_file = replay_data_file
+        self.replay_dataset_name = replay_dataset_name
+        self.replay_num_samples = replay_num_samples
         self.gere_dataset = load_dataset(
             os.path.join(CURRENT_DIR, "gere_dataset.py"),
-            data_file=os.path.join(CURRENT_DIR, "slimpajama/slimpajama_6B_chunk0_head1k.jsonl"),
-            gere_dataset_name='SlimRedpajama',
-            num_gere_samples=1000,
+            data_file=self.replay_data_file,
+            gere_dataset_name=self.replay_dataset_name,
+            num_gere_samples=self.replay_num_samples,
             split='train',
             trust_remote_code=True,
         )
@@ -400,7 +407,7 @@ class GeReTrainer(Seq2SeqTrainer):
         self.gere_presaving_callback = GeRePresaveCallback(
             trainer=self,
             gere_dataset=self.gere_dataset,
-            gere_dataset_name='SlimRedpajama',
+            gere_dataset_name=self.replay_dataset_name,
             gere_data_collator=self.gere_data_collator_for_only_saving,
             gere_hidden_state_saving_dir=self.gere_hidden_state_saving_dir
         )
