@@ -1,0 +1,87 @@
+Bootstrap: docker
+From: nvidia/cuda:12.1.1-cudnn8-devel-ubuntu22.04
+
+%help
+    Combined container for SDFT, GeRe LoRA, and AWQ workflows.
+
+%labels
+    Author Hsin, CeADAR, UCD
+
+%environment
+    export TZ='Europe/Dublin'
+    export PATH="/opt/env/bin:$PATH"
+
+%post
+    export TZ="Europe/Dublin"
+    ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
+
+    export DEBIAN_FRONTEND=noninteractive
+    echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/99fakeroot-disable-sandbox
+
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
+        build-essential \
+        libaio-dev \
+        python3 \
+        python3-venv \
+        python3-pip \
+        python3-dev \
+        zlib1g \
+        git \
+        ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
+    python3 -m venv /opt/env
+    export PATH="/opt/env/bin:$PATH"
+    . /opt/env/bin/activate
+    pip install --upgrade pip certifi
+
+    # Base CUDA / PyTorch stack.
+    # Move to a newer torch/triton pair to avoid AWQ Triton kernel issues.
+    pip install --no-cache-dir torch==2.4.1 --index-url https://download.pytorch.org/whl/cu121
+
+    # Pull SDFT code directly so %files upload is not required
+    git clone --recurse-submodules https://github.com/sail-sg/sdft.git /opt/sdft
+
+    cd /opt/sdft
+    pip install --no-cache-dir -r requirements.txt
+    pip install --no-cache-dir -e LLaMA-Factory
+    pip install --no-cache-dir -e bigcode-evaluation-harness
+
+    # Final pinned stack for GeRe + LoRA + AWQ compatibility.
+    # - newer accelerate avoids the AdamW.optimizer.train() failure
+    # - newer transformers provides the activations expected by AutoAWQ
+    pip install --no-cache-dir \
+        transformers==4.51.3 \
+        tokenizers==0.21.1 \
+        accelerate==1.8.1 \
+        deepspeed==0.14.4 \
+        "datasets<3.0" \
+        "numpy<2,>=1.26.4" \
+        peft==0.12.0 \
+        bitsandbytes==0.43.1 \
+        safetensors==0.4.3 \
+        einops==0.8.0 \
+        trl==0.8.1 \
+        alpaca-eval \
+        autoawq==0.2.7.post3 \
+        "gradio>=4.0.0"
+
+    python - <<'PY'
+import transformers
+import transformers.activations as activations
+import peft
+import awq
+
+assert hasattr(activations, "PytorchGELUTanh"), "transformers build missing PytorchGELUTanh"
+print("Verified stack:")
+print("  transformers", transformers.__version__)
+print("  peft", peft.__version__)
+print("  awq", getattr(awq, "__version__", "unknown"))
+PY
+
+    rm -rf /root/.cache/pip
+
+%runscript
+    echo "Running Python HPC application"
+    exec python3 "$@"

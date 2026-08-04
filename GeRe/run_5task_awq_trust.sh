@@ -1,6 +1,6 @@
 #!/bin/bash
-#SBATCH -J llama3-awq-gere-trust
-#SBATCH -o ./log/run-5task-llama31-awq-gere-trust-2.out
+#SBATCH -J llama31-awq-sft
+#SBATCH -o ./log/run-5task-llama31-awq-sft-2.out
 #SBATCH --gres=gpu:1
 #SBATCH --nodelist=leon05
 
@@ -35,7 +35,7 @@ MODEL_TAG="${MODEL_TAG:-$(basename "$MODEL" | tr '/: ' '___')}"
 case "$FT_MODE" in
   gere_trust)
     NUM_INTERPOLATE_PER_BATCH="${NUM_INTERPOLATE_PER_BATCH:-4}"
-    OUTPUT_ROOT="${OUTPUT_ROOT:-./ckpts/gere_trust_lora_5tasks_${MODEL_TAG}_2}"
+    OUTPUT_ROOT="${OUTPUT_ROOT:-./ckpts/gere_trust_lora_5tasks_${MODEL_TAG}}"
     ;;
   gere)
     NUM_INTERPOLATE_PER_BATCH="${NUM_INTERPOLATE_PER_BATCH:-4}"
@@ -43,7 +43,7 @@ case "$FT_MODE" in
     ;;
   sft)
     NUM_INTERPOLATE_PER_BATCH="${NUM_INTERPOLATE_PER_BATCH:-0}"
-    OUTPUT_ROOT="${OUTPUT_ROOT:-./ckpts/sft_lora_5tasks_${MODEL_TAG}}"
+    OUTPUT_ROOT="${OUTPUT_ROOT:-./ckpts/sft_lora_5tasks_${MODEL_TAG}_3}"
     ;;
   *)
     echo "Unsupported FT mode: $FT_MODE"
