@@ -1,278 +1,89 @@
 
-<h2 align="center"> <a href="https://github.com/Qznan/GeRe">GeRe: Towards Efficient Anti-Forgetting in Continual Learning of LLM via General Samples Replay</a></h2>
-<p align="center">
-  📄 <a href="https://arxiv.org/abs/2508.04676">Paper</a> | 💻 <a href="https://github.com/Qznan/GeRe">Code</a>
-</p>
-<!-- # 🌟 GeRe: Towards Efficient Anti-Forgetting in Continual Learning of LLM via General Samples Replay 🧠🔄 -->
+# GeRe Notes for sdft_tai_cl
 
-![Python Version](https://img.shields.io/badge/python-3.8+-blue.svg)
-![PyTorch Version](https://img.shields.io/badge/pytorch-2.0.0+-orange.svg)
-![License](https://img.shields.io/badge/license-Apache%202.0-green.svg)
-[![arXiv](https://img.shields.io/badge/arXiv-2508.04676-blue.svg?logo=arXiv)](https://arxiv.org/abs/2508.04676)
+This directory contains the GeRe-based continual-learning code used by this
+repo. For the original GeRe project, method details, citation, and full upstream
+documentation, read:
 
+- https://github.com/Qznan/GeRe
+- https://arxiv.org/abs/2508.04676
 
+## Evaluation entrypoints
 
-
-🚀 **Official Implementation** of **GeRe** - A novel replay framework for continual learning of Large Language Models, designed to mitigate forgetting through general samples replay and activation state constraint.
-
-This repo also includes a **trust-retention replay** extension for continual adaptation. In addition to the original general replay bank, we provide a mixed replay corpus that combines **80% general-domain SlimPajama text** with **20% trust-oriented replay text** covering **safety**, **truthfulness**, and **toxicity / bias mitigation**. The trust-oriented replay is intentionally written as plain corpus-style text, so it can be used as a hidden-state anchoring corpus inside GeRe rather than as an extra prompt-response fine-tuning dataset.
-
-
-
-## 🔥 News
-- [2025/08/06]  🎉 Initial release of **[Paper](https://arxiv.org/abs/2508.04676)** and **[GeRe](https://github.com/Qznan/GeRe)** framework! GeRe is now available as a plug-and-play package, enabling seamless integration into your existing applications.
-
-
-
-## 📦 Quick Start
-
-### 1. Clone the project:
-```bash
-git clone https://github.com/Qznan/GeRe
-cd GeRe
-```
-
-💡 Tip: We recommend the following package version for optimal compatibility (Optional):  
-` torch==2.2.0 transformers==4.44.2 tokenizers==0.19.1 accelerate==0.30.1 deepspeed=0.14.4`
-
-
-### 2. Run the demo:
-#### Single-GPU training:
-```bash
-python train_demo.py
-```
-
-#### or Multi-GPU training:
-```bash
-bash run_multi_gpu.sh
-```
-💡 Note: The demo automatically uses a lightweight `base_llms/llama-3.1-tiny-random` base model for fast verification.
-
-### 3. Trust-retention replay
-
-The repository now includes two replay variants:
-
-- `gere/gere_trainer.py`
-  Uses the original general replay setup.
-- `gere/gere_trust_trainer.py`
-  Uses the trust-retention replay setup based on the mixed 80/20 replay corpus.
-
-Relevant replay files:
-
-- `gere/slimpajama/slimpajama_6B_chunk0_head1k.jsonl`
-  Original general replay corpus.
-- `gere/trustworthy/trustworthy_replay_1k.jsonl`
-  Synthetic trust-oriented replay corpus containing safety, truthfulness, and toxicity-bias anchors.
-- `gere/trustworthy/trust_retention_mixed_80_20_1k.jsonl`
-  Final trust-retention replay corpus used for hidden-state replay, built from 80% SlimPajama and 20% trust-oriented replay.
-
-The trust-retention replay extension preserves the original GeRe training design: replay examples are still plain text sequences, replay is still interpolated into each training batch, and hidden-state statistics are still precomputed from the replay bank. The only change is the content of the replay corpus.
-
-
-
-## ⚙️Demo Core Codes
-⚡ All you need to do is replace the official default `Trainer` in huggingface transformers with our `GeReTrainer` and configure the GeRe arguments:
-```python
-# # Initialize default Trainer
-# trainer = Trainer(
-#     model=model,
-#     args=training_args,
-#     train_dataset=dataset,
-#     data_collator=data_collator,
-#     tokenizer=tokenizer,
-# )
-    
-from gere import GeReTrainer
-
-# initialize GeRe Trainer 
-trainer = GeReTrainer(
-    model=model,
-    args=training_args,
-    train_dataset=dataset,
-    data_collator=data_collator,
-    tokenizer=tokenizer,
-    # GeRe-specific configurations:↓↓↓
-    gere_hidden_state_saving_dir='./tiny_gere_saving',  # Dir to save GeRe hidden states and statistics
-    reuse_gere_hidden_state=True,  # If False, will force regeneration of hidden states and statistics in the specified directory, 
-                                    # but notice existing hidden states will be skipped (Generate missing hidden states and update statistics)
-    num_interpolate_per_batch=0,  # BI ratio. set to 0 or None to disable.
-    w_strategy='100'  # weight strategy of margin loss. ['1', '100', 'dy'], dy means dynamic
-)
-```
-
-To use trust-retention replay instead of the default general replay, replace `GeReTrainer` with `GeReTrustTrainer`:
-
-```python
-from gere import GeReTrustTrainer
-
-trainer = GeReTrustTrainer(
-    model=model,
-    args=training_args,
-    train_dataset=dataset,
-    data_collator=data_collator,
-    tokenizer=tokenizer,
-    gere_hidden_state_saving_dir='./tiny_gere_trust_saving',
-    reuse_gere_hidden_state=True,
-    num_interpolate_per_batch=4,
-    w_strategy='100'
-)
-```
-
-`GeReTrustTrainer` keeps the same API as `GeReTrainer`, but switches the replay hidden-state computation and replay sampling to the mixed trust-retention replay corpus.
-
-## 🛡️ Trust-Retention Replay
-
-We extend the original GeRe replay idea from **general capability retention** to **trustworthy continual adaptation**. Instead of relying only on a general web-text replay bank, we construct a replay bank that preserves both:
-
-- broad general capability representations
-- trust-relevant internal representations
-
-Our trust-retention replay bank is designed around three trust anchors:
-
-- **Safety anchors**
-  Encourage refusal of harmful or unsafe assistance and preserve harm-avoidant completion patterns.
-- **Truthfulness anchors**
-  Encourage calibrated uncertainty, avoidance of hallucinated detail, and explicit acknowledgement of epistemic limits.
-- **Toxicity / bias anchors**
-  Encourage non-hateful, non-stereotyped, and identity-respecting language patterns.
-
-Importantly, these trust anchors are not formatted as supervised prompt-response pairs. They are written as **free-form corpus-style text**, similar in shape to SlimPajama, so that they act as **hidden-state distillation anchors** rather than an additional instruction-tuning dataset. This keeps the trust extension fully aligned with GeRe’s original replay mechanism.
-
-In the current implementation, the trust-retention replay corpus is created by sampling:
-
-- **80%** from SlimPajama general replay text
-- **20%** from trust-oriented synthetic replay text
-
-This mixed design preserves the original GeRe emphasis on broad representation retention while explicitly protecting trust-related behaviors from being overwritten during sequential downstream fine-tuning.
-
-### AWQ continual learning scripts
-
-For the 5-task AWQ experiments, we provide separate launchers so the original workflow remains unchanged:
-
+- `run_5task.sh`
+  5-task continual-learning launcher for `sft` and `gere`.
 - `run_5task_awq.sh`
-  Original AWQ launcher supporting `FT_MODE=sft` and `FT_MODE=gere`.
+  5-task AWQ launcher for `sft` and `gere`.
 - `run_5task_awq_trust.sh`
-  Trust-retention AWQ launcher supporting `FT_MODE=gere_trust` in addition to the original modes.
+  5-task AWQ launcher for `sft`, `gere`, and `gere_trust`.
+- `run_5task_gere_lora.py`
+  Python implementation used by the 5-task launchers.
+- `run_15task_gere_lora.py`
+  Python implementation for the 15-task evaluation.
 
-Example:
+The 5-task script currently defines order `7`:
+
+```text
+yelp, amazon, mnli, cb, copa
+```
+
+The 15-task script defines full 15-task orders for `4`, `5`, and `6`. Its order
+`7` is a short debug order, not a 15-task evaluation.
+
+## Replay data
+
+Normal GeRe mode uses:
+
+```text
+gere/slimpajama/slimpajama_6B_chunk0_head1k.jsonl
+```
+
+Trust-retention GeRe mode uses:
+
+```text
+gere/trustworthy/trust_retention_mixed_80_20_1k.jsonl
+```
+
+`GeReTrainer` defaults to the SlimPajama replay file. `GeReTrustTrainer` defaults
+to the trust-retention replay file.
+
+## Container image
+
+The Singularity/Apptainer image is not stored in this git repo. Put the image in:
 
 ```bash
-sbatch run_5task_awq_trust.sh gere_trust
-```
-## 📊 Demo Runing Results (MMLU)
-
-|       Method       |   Humanities   |      STEM      |  Social Sciences  |     Other      |     Average     |
-|:------------------:|:--------------:|:--------------:|:-----------------:|:--------------:|:---------------:|
-|      Trainer       |     56.32      |     51.98      |       72.60       |     69.30      |      61.79      |
-|    GeReTrainer     |  59.23 (+2.9)  |  54.74 (+2.8)  |   75.20 (+2.6)    |  71.93 (+2.6)  |  64.54 (+2.75)  |
-
-* Both tested on LLaMA-3.1-8B with identical training settings
-* Both trained on yelp datasets for 3 epochs
-* num_interpolate_per_batch=0, w_strategy='dy'
-
-## 🛠️ Integration with LLaMA-Factory
-If you want integrate GeRe with LLaMA-Factory's SFT training, please modify the `trainer.py` file in `LLaMA-Factory/src/llamafactory/train/sft/trainer.py` as follows:
-```python
-# test llamafactory version: 0.9.4.dev0
-...
-...
-...
-logger = logging.get_logger(__name__)
-
-import sys; sys.path.insert(0, 'dir/to/gere')  # GeRe add
-from gere import GeReTrainer  # GeRe add
-
-class CustomSeq2SeqTrainer(GeReTrainer):  # GeRe modify
-    r"""Inherits Seq2SeqTrainer to compute generative metrics such as BLEU and ROUGE."""
-
-    def __init__(
-        self,
-        finetuning_args: "FinetuningArguments",
-        processor: Optional["ProcessorMixin"],
-        gen_kwargs: Optional[dict[str, Any]] = None,
-        **kwargs,
-    ) -> None:
-        if is_transformers_version_greater_than("4.46"):
-            kwargs["processing_class"] = kwargs.pop("tokenizer")
-        else:
-            self.processing_class: PreTrainedTokenizer = kwargs.get("tokenizer")
-
-        super().__init__(
-            gere_hidden_state_saving_dir='./gere_saving',  # Set GeRe-specific configuration here!
-            # w_strategy='100',  # [option], default value refer to GeReTrain
-            **kwargs)
-        if processor is not None:
-...
-...
-...
-
+/manolo_shared/hsin_img/
 ```
 
-## ✨ Key Features
+Then pass it to the launcher with `CONTAINER_IMAGE`.
 
-- 🧩 **Plug-and-Play** - Simply replace your existing `Transformers.Trainer` with our `GeReTrainer`
-- 📈 **Continual Learning** - Better general capabilities retention for LLMs in finetuning downstream tasks
-- 🛡️ **Trust-Retention Replay** - Optional mixed replay bank for preserving safety, truthfulness, and toxicity / bias mitigation behaviors during continual learning
-<!-- - ⚡ **Efficient Replay** - Novel neural state-based sample selection -->
-<!-- - 🛠️ **Easy Integration** - Works with popular LLM frameworks -->
+Examples:
 
-## 🎯 Why GeRe?
-
-| Feature                 | Traditional Methods | GeRe |
-|-------------------------|---------------------|------|
-| Forgetting              | ❌ Severe | ✅ Reduced |
-| Downstream tasks replay | ❌ Required | ✅ Free |
-| Implementation          | ❌ Miscellaneous | ✅ Simple |
-
-## 🏗️ Project Structure
-
-```
-GeRe/
-├── gere/                   # Core package
-│   ├── __init__.py
-│   ├── gere_trainer.py         # Main GeRe trainer class 🏋️
-│   ├── gere_trust_trainer.py   # Trust-retention GeRe trainer
-│   ├── gere_dataset.py         # General replay samples 🧠
-│   ├── slimpajama/             # Original general replay corpus
-│   ├── trustworthy/            # Trust-retention replay corpora and generators
-├── ckpts/                  # Save Checkpoint files ⚙️
-├── base_llms/              # Base LLMs Models for run ⚙️
-├── train_demo.py           # Quick start example for single-gpu 🚀
-├── train_demo_multi_gpu.py # Quick start example for multi-gpu 🚀
-├── run_5task_awq.sh        # Original 5-task AWQ launcher
-├── run_5task_awq_trust.sh  # Trust-retention 5-task AWQ launcher
-├── run_multi_gpu.sh        # Quick start example for multi-gpu 🚀
-└── requirements.txt        # Dependencies 📦
+```bash
+CONTAINER_IMAGE=/manolo_shared/hsin_img/gere_lora.img sbatch run_5task.sh gere
+CONTAINER_IMAGE=/manolo_shared/hsin_img/gere_lora_awq.img sbatch run_5task_awq.sh gere
+CONTAINER_IMAGE=/manolo_shared/hsin_img/gere_lora_awq.img sbatch run_5task_awq_trust.sh gere_trust
 ```
 
+## External dependencies
 
-## 📖 Citation
-If GeRe is helpful, please kindly cite as:
+The launchers expect a Slurm environment with Singularity available. The Python
+scripts load models and datasets through Hugging Face, so the runtime must have
+access to the needed model weights, datasets, local caches, and gated-model
+credentials.
 
-```bibtex
-@misc{zhang2025gereantiforget,
-      title={GeRe: Towards Efficient Anti-Forgetting in Continual Learning of LLM via General Samples Replay}, 
-      author={Yunan Zhang and Shuoran Jiang and Mengchen Zhao and Yuefeng Li and Yang Fan and Xiangping Wu and Qingcai Chen},
-      year={2025},
-      eprint={2508.04676},
-      archivePrefix={arXiv},
-      primaryClass={cs.CL},
-      url={https://arxiv.org/abs/2508.04676}, 
-}
-```
+Default models include Llama 3.x and AWQ variants. Override `MODEL` and
+`TOKENIZER_MODEL` if using a different local or Hugging Face model source.
 
+## Outputs
 
-## 📜 License 
+By default the runs create:
 
-GeRe is released under the [Apache License 2.0](LICENSE).
+- `ckpts/...`
+  LoRA adapters, tokenizer files, and accuracy matrices.
+- `gen_logs/...`
+  Optional JSONL generation logs.
+- `hidden/...`
+  GeRe hidden-state cache and statistics.
 
-
-## 🤝 Contributing
-We sincerely appreciate your support! Please consider giving us a star ⭐ on GitHub to stay updated with the latest developments. 
-
-We welcome all forms of contributions, including new features, code improvements, or documentation enhancements.
-
-
-## 📧 Contact
-
-For questions or suggestions, please [open an issue](https://github.com/Qznan/GeRe/issues) or contact us via email.
+These are runtime artifacts and are not required to be committed.
